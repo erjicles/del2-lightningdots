@@ -120,11 +120,7 @@ public class ActivitySettings extends FragmentActivity {
         String methodName = CLASS_NAME + ".onClickConsumeAdZap";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        boolean isConsumingPurchase = this.billingHelper.consumePurchaseBySku(BillingConstants.PRODUCT_SKU_REMOVE_ADS);
-        if (isConsumingPurchase) {
-            UtilityFunctions.logInfo(methodName, "Consuming AdZap, setting hasPurchasedNoAds global flag to false");
-            GlobalSettings.getInstance().setHasPurchasedNoAds(false);
-        }
+        this.billingHelper.consumePurchaseByProductId(BillingConstants.PRODUCT_ID_REMOVE_ADS);
 
         // Track the button click
         UtilityFunctions.sendEventTracker(

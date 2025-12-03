@@ -16,8 +16,15 @@ import com.android.billingclient.api.BillingFlowParams;
 import com.android.billingclient.api.BillingResult;
 import com.android.billingclient.api.ConsumeParams;
 import com.android.billingclient.api.ConsumeResponseListener;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.ProductDetailsResponseListener;
 import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.PurchasesResponseListener;
 import com.android.billingclient.api.PurchasesUpdatedListener;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
+import com.android.billingclient.api.QueryPurchasesParams;
 import com.android.billingclient.api.SkuDetails;
 import com.android.billingclient.api.SkuDetailsParams;
 import com.android.billingclient.api.SkuDetailsResponseListener;
@@ -41,7 +48,8 @@ import java.util.concurrent.TimeUnit;
  */
 public class BillingHelper implements
         BillingClientStateListener,
-        SkuDetailsResponseListener,
+        ProductDetailsResponseListener,
+        PurchasesResponseListener,
         PurchasesUpdatedListener,
         ConsumeResponseListener,
         AcknowledgePurchaseResponseListener {
@@ -71,7 +79,7 @@ public class BillingHelper implements
     /**
      * SkuDetails for all known SKUs.
      */
-    public final MutableLiveData<Map<String, SkuDetails>> skusWithSkuDetails = new MutableLiveData<>();
+    public final MutableLiveData<Map<String, ProductDetails>> productDetailsByProductId = new MutableLiveData<>();
 
     /**
      * Observable of successful purchases.
@@ -86,10 +94,16 @@ public class BillingHelper implements
         String methodName = CLASS_NAME + ".constructor";
         UtilityFunctions.logDebug(methodName, "Entered");
 
+        PendingPurchasesParams params = PendingPurchasesParams
+                .newBuilder()
+                .enableOneTimeProducts()
+                .build();
+
         // Create the billing client
         this.billingClient = BillingClient.newBuilder(context)
                 .setListener(this)
-                .enablePendingPurchases()
+                .enablePendingPurchases(params)
+                .enableAutoServiceReconnection()
                 .build();
 
         startConnection();
@@ -138,7 +152,7 @@ public class BillingHelper implements
             case BillingClient.BillingResponseCode.OK:
                 UtilityFunctions.logDebug(methodName, "...billing response: OK");
                 // Query SKU details and purchases
-                querySkuDetails();
+                queryProductDetails();
                 queryPurchases();
                 break;
             case BillingClient.BillingResponseCode.BILLING_UNAVAILABLE:
@@ -177,32 +191,35 @@ public class BillingHelper implements
         UtilityFunctions.logInfo(methodName, "Attempting to reconnect in " + delayMs + "ms");
     }
 
-    /**
-     * In order to make purchases, you need the {@link SkuDetails} for the item or subscription.
-     * This is an asynchronous call that will receive a result in {@link #onSkuDetailsResponse}.
-     */
-    private void querySkuDetails() {
-        String methodName = CLASS_NAME + ".querySkuDetails";
+    private void queryProductDetails() {
+        String methodName = CLASS_NAME + ".queryProductDetails";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        List<String> skus = new ArrayList<>();
-        skus.add(BillingConstants.PRODUCT_SKU_SAY_THANKS);
-        skus.add(BillingConstants.PRODUCT_SKU_REMOVE_ADS);
+        QueryProductDetailsParams params = QueryProductDetailsParams
+            .newBuilder()
+            .setProductList(
+                List.of(
+                    QueryProductDetailsParams.Product
+                        .newBuilder()
+                        .setProductId(BillingConstants.PRODUCT_ID_REMOVE_ADS)
+                        .setProductType(BillingClient.ProductType.INAPP)
+                        .build(),
+                    QueryProductDetailsParams.Product
+                        .newBuilder()
+                        .setProductId(BillingConstants.PRODUCT_ID_SAY_THANKS)
+                        .setProductType(BillingClient.ProductType.INAPP)
+                        .build()))
+            .build();
 
-        SkuDetailsParams params = SkuDetailsParams.newBuilder()
-                .setType(BillingClient.SkuType.INAPP)
-                .setSkusList(skus)
-                .build();
-
-        UtilityFunctions.logInfo(methodName, "Calling querySkuDetailsAsync");
-        billingClient.querySkuDetailsAsync(params, this);
+        UtilityFunctions.logInfo(methodName, "Calling queryProductDetailsAsync");
+        billingClient.queryProductDetailsAsync(params, this);
     }
 
     @Override
-    public void onSkuDetailsResponse(
+    public void onProductDetailsResponse(
             @NonNull BillingResult billingResult,
-            @Nullable List<SkuDetails> skuDetailsList) {
-        String methodName = CLASS_NAME + ".onSkuDetailsResponse";
+            @Nullable QueryProductDetailsResult productDetailsResult) {
+        String methodName = CLASS_NAME + ".onProductDetailsResponse";
         UtilityFunctions.logDebug(methodName, "Entered");
 
         int responseCode = billingResult.getResponseCode();
@@ -211,20 +228,23 @@ public class BillingHelper implements
         switch (responseCode) {
             case BillingClient.BillingResponseCode.OK:
                 UtilityFunctions.logInfo(methodName, "Billing response: OK");
-                if (skuDetailsList == null) {
-                    UtilityFunctions.logWarning(methodName, "...skuDetailsList is null");
-                    skusWithSkuDetails.postValue(Collections.emptyMap());
-                } else {
-                    UtilityFunctions.logDebug(methodName, "...creating new detail list to post...");
-                    Map<String, SkuDetails> newSkusDetailList = new HashMap<>();
-                    for (SkuDetails skuDetails : skuDetailsList) {
-                        String sku = skuDetails.getSku();
-                        newSkusDetailList.put(sku, skuDetails);
-                        UtilityFunctions.logDebug(methodName, "......adding sku: " + sku);
-                    }
-                    skusWithSkuDetails.postValue(newSkusDetailList);
-                    UtilityFunctions.logInfo(methodName, "...skuDetailsList count: " + newSkusDetailList.size());
+
+                if (productDetailsResult == null)
+                {
+                    UtilityFunctions.logWarning(methodName, "...productDetailsResult is null");
+                    return;
                 }
+
+                List<ProductDetails> productDetailsList = productDetailsResult.getProductDetailsList();
+                UtilityFunctions.logDebug(methodName, "...creating new detail list to post...");
+                Map<String, ProductDetails> newProductDetailsByProductId = new HashMap<>();
+                for (ProductDetails productDetails : productDetailsList) {
+                    String productId = productDetails.getProductId();
+                    newProductDetailsByProductId.put(productId, productDetails);
+                    UtilityFunctions.logDebug(methodName, "......adding product: " + productId);
+                }
+                productDetailsByProductId.postValue(newProductDetailsByProductId);
+                UtilityFunctions.logInfo(methodName, "...skuDetailsList count: " + newProductDetailsByProductId.size());
                 break;
             case BillingClient.BillingResponseCode.SERVICE_DISCONNECTED:
             case BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE:
@@ -246,12 +266,6 @@ public class BillingHelper implements
         }
     }
 
-    /**
-     * Query Google Play Billing for existing purchases.
-     * <p>
-     * New purchases will be provided to the PurchasesUpdatedListener.
-     * You still need to check the Google Play Billing API to know when purchase tokens are removed.
-     */
     private void queryPurchases() {
         String methodName = CLASS_NAME + ".queryPurchases";
         UtilityFunctions.logDebug(methodName, "Entered");
@@ -261,16 +275,25 @@ public class BillingHelper implements
             return;
         }
         UtilityFunctions.logInfo(methodName, "Calling queryPurchases: INAPP");
-        Purchase.PurchasesResult result = billingClient.queryPurchases(BillingClient.SkuType.INAPP);
-        List<Purchase> purchaseList = result.getPurchasesList();
-        if (purchaseList == null) {
-            UtilityFunctions.logInfo(methodName, "...purchaseList is null");
-            processPurchases(null);
-            this.purchases.postValue(null);
-        } else {
-            processPurchases(purchaseList);
-            this.purchases.postValue(purchaseList);
-        }
+
+        QueryPurchasesParams params = QueryPurchasesParams
+            .newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build();
+
+        billingClient.queryPurchasesAsync(params, this);
+    }
+
+    @Override
+    public void onQueryPurchasesResponse(
+        @NonNull BillingResult billingResult,
+        @NonNull List<Purchase> purchases)
+    {
+        String methodName = CLASS_NAME + ".onQueryPurchasesResponse";
+        UtilityFunctions.logDebug(methodName, "Entered");
+
+        processPurchases(purchases);
+        this.purchases.postValue(purchases);
     }
 
     /**
@@ -337,42 +360,53 @@ public class BillingHelper implements
         String methodName = CLASS_NAME + ".processPurchase";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = purchase.getSku();
-        UtilityFunctions.logInfo(methodName, "Processing purchase: " + sku);
-
-        if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-            // TODO: Verify validity:
-            // https://developer.android.com/google/play/billing/integrate#process
-
-            if (sku.equals(BillingConstants.PRODUCT_SKU_REMOVE_ADS)) {
-                processNonConsumablePurchase(purchase);
-            } else if (sku.equals(BillingConstants.PRODUCT_SKU_SAY_THANKS)) {
-                processConsumablePurchase(purchase);
-            }
+        if (purchase.getPurchaseState() != Purchase.PurchaseState.PURCHASED) {
+            UtilityFunctions.logWarning(methodName, "Purchase state is not purchased: " + purchase.getPurchaseState());
+            return;
         }
 
+        List<String> productList = purchase.getProducts();
+        if (productList.isEmpty())
+        {
+            UtilityFunctions.logWarning(methodName, "productList is empty");
+            return;
+        }
+
+        if (productList.size() > 1)
+        {
+            UtilityFunctions.logWarning(methodName, "productList has more than one product: " + productList.size());
+            return;
+        }
+
+        String productId = productList.getFirst();
+        UtilityFunctions.logDebug(methodName, "Processing productId: " + productId);
+        if (productId.equals(BillingConstants.PRODUCT_ID_REMOVE_ADS)) {
+            processNonConsumablePurchase(purchase);
+        } else if (productId.equals(BillingConstants.PRODUCT_ID_SAY_THANKS)) {
+            processConsumablePurchase(purchase);
+        }
+        // TODO: Verify validity:
+        // https://developer.android.com/google/play/billing/integrate#process
     }
 
     private void processConsumablePurchase(Purchase purchase) {
         String methodName = CLASS_NAME + ".processConsumablePurchase";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = purchase.getSku();
-        UtilityFunctions.logDebug(methodName, "...sku: " + sku);
-        if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-            UtilityFunctions.logDebug(methodName, "purchaseState: PURCHASED...");
-            grantPurchaseEntitlement(purchase);
-            successfulPurchaseObservable.postValue(purchase);
+        String productId = purchase.getProducts().getFirst();
+        UtilityFunctions.logDebug(methodName, "...productId: " + productId);
+        UtilityFunctions.logInfo(methodName, "Consuming purchase for productId: " + productId);
+        grantPurchaseEntitlement(purchase);
+        successfulPurchaseObservable.postValue(purchase);
 
-            String purchaseToken = purchase.getPurchaseToken();
-            UtilityFunctions.logInfo(methodName, "Calling billingClient.consumeAsync() for sku: " + sku);
-            UtilityFunctions.logDebug(methodName, "...and purchase token: " + purchaseToken);
-            ConsumeParams consumeParams =
-                    ConsumeParams.newBuilder()
-                            .setPurchaseToken(purchaseToken)
-                            .build();
-            billingClient.consumeAsync(consumeParams, this);
-        }
+        String purchaseToken = purchase.getPurchaseToken();
+        UtilityFunctions.logInfo(methodName, "Calling billingClient.consumeAsync() for productId: " + productId);
+        UtilityFunctions.logDebug(methodName, "...and purchase token: " + purchaseToken);
+        ConsumeParams consumeParams =
+                ConsumeParams.newBuilder()
+                        .setPurchaseToken(purchaseToken)
+                        .build();
+        billingClient.consumeAsync(consumeParams, this);
     }
 
     @Override
@@ -398,8 +432,8 @@ public class BillingHelper implements
         String methodName = CLASS_NAME + ".processNonConsumablePurchase";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = purchase.getSku();
-        UtilityFunctions.logDebug(methodName, "...sku: " + sku);
+        String productId = purchase.getProducts().getFirst();
+        UtilityFunctions.logDebug(methodName, "...productId: " + productId);
 
         if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
             UtilityFunctions.logDebug(methodName, "purchaseState: PURCHASED...");
@@ -448,21 +482,29 @@ public class BillingHelper implements
      * Launching the UI to make a purchase requires a reference to the Activity.
      */
     @SuppressWarnings("UnusedReturnValue")
-    public BillingResult launchBillingFlow(Activity activity, BillingFlowParams params) {
+    public void launchBillingFlow(Activity activity, ProductDetails productDetails) {
         String methodName = CLASS_NAME + ".launchBillingFlow";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = params.getSku();
-        String oldSku = params.getOldSku();
-        UtilityFunctions.logDebug(methodName, "Sku: " + sku + "; oldSku: " + oldSku);
+        UtilityFunctions.logDebug(methodName, "Product: " + productDetails.getProductId());
         if (!billingClient.isReady()) {
             UtilityFunctions.logError(methodName, "billingClient is not ready", null);
         }
+
+        BillingFlowParams.ProductDetailsParams productDetailsParams = BillingFlowParams.ProductDetailsParams
+            .newBuilder()
+            .setProductDetails(productDetails)
+            .build();
+
+        BillingFlowParams params = BillingFlowParams
+            .newBuilder()
+            .setProductDetailsParamsList(List.of(productDetailsParams))
+            .build();
+
         BillingResult billingResult = billingClient.launchBillingFlow(activity, params);
         int responseCode = billingResult.getResponseCode();
         String debugMessage = billingResult.getDebugMessage();
         UtilityFunctions.logDebug(methodName, "responseCode: " + responseCode + "; debugMessage: " + debugMessage);
-        return billingResult;
     }
 
     /**
@@ -490,9 +532,9 @@ public class BillingHelper implements
         String methodName = CLASS_NAME + ".acknowledgePurchase";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = purchase.getSku();
+        String productId = purchase.getProducts().getFirst();
         String purchaseToken = purchase.getPurchaseToken();
-        UtilityFunctions.logInfo(methodName, "Calling billingClient.acknowledgePurchase() for sku: " + sku);
+        UtilityFunctions.logInfo(methodName, "Calling billingClient.acknowledgePurchase() for productId: " + productId);
         UtilityFunctions.logDebug(methodName, "...and purchaseToken: " + purchaseToken);
         AcknowledgePurchaseParams params = AcknowledgePurchaseParams.newBuilder()
                 .setPurchaseToken(purchaseToken)
@@ -518,52 +560,41 @@ public class BillingHelper implements
         String methodName = CLASS_NAME + ".grantPurchaseEntitlement";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = purchase.getSku();
-        UtilityFunctions.logInfo(methodName, "Granting purchase entitlement for sku: " + sku);
+        String productId = purchase.getProducts().getFirst();
+        UtilityFunctions.logInfo(methodName, "Granting purchase entitlement for productId: " + productId);
 
-        if (sku.equals(BillingConstants.PRODUCT_SKU_REMOVE_ADS)) {
+        if (productId.equals(BillingConstants.PRODUCT_ID_REMOVE_ADS)) {
 
             // The user bought the remove ads item
             GlobalSettings.getInstance().setHasPurchasedNoAds(true);
 
         } else //noinspection StatementWithEmptyBody
-            if (sku.equals(BillingConstants.PRODUCT_SKU_SAY_THANKS)) {
+            if (productId.equals(BillingConstants.PRODUCT_ID_SAY_THANKS)) {
 
             // The user bought the say thanks item
             // TODO: create some sort of prize for this
 
         } else {
-            UtilityFunctions.logWtf(methodName, "Unknown sku: " + sku);
+            UtilityFunctions.logWtf(methodName, "Unknown productId: " + productId);
         }
     }
 
-    public boolean consumePurchaseBySku(String sku) {
-        String methodName = CLASS_NAME + ".consumePurchaseBySku";
+    public void consumePurchaseByProductId(String productId) {
+        String methodName = CLASS_NAME + ".consumePurchaseByProductId";
         UtilityFunctions.logDebug(methodName, "Entered");
-        UtilityFunctions.logInfo(methodName, "Consuming purchase for sku: " + sku);
+        UtilityFunctions.logInfo(methodName, "Consuming purchase for productId: " + productId);
 
         if (!billingClient.isReady()) {
             UtilityFunctions.logError(methodName, "billingClient is not ready", null);
-            return false;
+            return;
         }
         UtilityFunctions.logInfo(methodName, "Calling queryPurchases: INAPP");
-        Purchase.PurchasesResult result = billingClient.queryPurchases(BillingClient.SkuType.INAPP);
-        List<Purchase> purchaseList = result.getPurchasesList();
-        if (purchaseList == null) {
-            UtilityFunctions.logInfo(methodName, "...purchaseList is null");
-            return false;
-        }
+        QueryPurchasesParams params = QueryPurchasesParams
+                .newBuilder()
+                .setProductType(BillingClient.ProductType.INAPP)
+                .build();
 
-        for (Purchase purchase : purchaseList) {
-            String purchaseSku = purchase.getSku();
-            if (sku.equals(purchaseSku)) {
-                UtilityFunctions.logInfo(methodName, "...purchase found, calling processConsumablePurchase(purchase)...");
-                processConsumablePurchase(purchase);
-                return true;
-            }
-        }
-        UtilityFunctions.logInfo(methodName, "...purchase not found for sku: " + sku);
-        return false;
+        billingClient.queryPurchasesAsync(params, this);
     }
 
 }

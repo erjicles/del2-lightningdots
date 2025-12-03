@@ -14,6 +14,7 @@ import androidx.fragment.app.FragmentActivity;
 
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.ProductDetails;
 import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.SkuDetails;
 import com.delsquared.lightningdots.R;
@@ -83,8 +84,8 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
         String methodName = CLASS_NAME + ".onViewCreated";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        this.billingHelper.skusWithSkuDetails.observe(this, skusWithSkuDetails -> {
-            UtilityFunctions.logDebug(methodName, "skusWithSkuDetails callback in FragmentStore");
+        this.billingHelper.productDetailsByProductId.observe(this, skusWithSkuDetails -> {
+            UtilityFunctions.logDebug(methodName, "productDetailsByProductId callback in FragmentStore");
             updateStoreUI();
         });
 
@@ -187,14 +188,14 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
             return;
         }
 
-        Map<String, SkuDetails> mapSkuDetails = billingHelper.skusWithSkuDetails.getValue();
+        Map<String, ProductDetails> productDetailsByProductId = billingHelper.productDetailsByProductId.getValue();
         List<Purchase> listPurchases = billingHelper.purchases.getValue();
         if (listPurchases == null) {
             listPurchases = new ArrayList<>();
         }
         Set<String> hashSetPurchaseSkus = new HashSet<>();
         for (Purchase purchase : listPurchases) {
-            hashSetPurchaseSkus.add(purchase.getSku());
+            hashSetPurchaseSkus.add(purchase.getProducts().getFirst());
         }
 
         // Get the layout inflater
@@ -224,7 +225,7 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
         linearLayoutPurchasedItems.removeAllViews();
         linearLayoutInventory.removeAllViews();
 
-        if (mapSkuDetails == null) {
+        if (productDetailsByProductId == null) {
             return;
         }
 
@@ -233,9 +234,9 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
         // Add to purchased list if it's been purchased
         int countAvailableItems = 0;
         int countPurchasedItems = 0;
-        for (Map.Entry<String, SkuDetails> entry : mapSkuDetails.entrySet()) {
+        for (Map.Entry<String, ProductDetails> entry : productDetailsByProductId.entrySet()) {
             String sku = entry.getKey();
-            SkuDetails skuDetails = entry.getValue();
+            ProductDetails productDetails = entry.getValue();
             UtilityFunctions.logDebug(methodName, "Processing SKU: " + sku);
             boolean isPurchased = hashSetPurchaseSkus.contains(sku);
             UtilityFunctions.logDebug(methodName, "isPurchased: " + isPurchased);
@@ -259,8 +260,8 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
                 TextView textViewTitle = viewPurchasedItem.findViewById(R.id.menu_item_store_title);
                 TextView textViewDescription = viewPurchasedItem.findViewById(R.id.menu_item_store_description);
 
-                textViewTitle.setText(skuDetails.getTitle());
-                textViewDescription.setText(skuDetails.getDescription());
+                textViewTitle.setText(productDetails.getTitle());
+                textViewDescription.setText(productDetails.getDescription());
 
                 viewItem = viewPurchasedItem;
 
@@ -280,17 +281,14 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
                 TextView textViewDescription = viewAvailableItem.findViewById(R.id.menu_item_store_description);
                 TextView textViewPrice = viewAvailableItem.findViewById(R.id.menu_item_store_price);
 
-                textViewTitle.setText(skuDetails.getTitle());
-                textViewDescription.setText(skuDetails.getDescription());
-                textViewPrice.setText(skuDetails.getPrice());
+                textViewTitle.setText(productDetails.getTitle());
+                textViewDescription.setText(productDetails.getDescription());
+                textViewPrice.setText(productDetails.getOneTimePurchaseOfferDetails().getFormattedPrice());
 
                 viewAvailableItem.setOnClickListener(v -> {
                     UtilityFunctions.logDebug(methodName, "Store item clicked: " + sku);
                     // Launch the purchase flow for this item
-                    BillingFlowParams billingFlowParams = BillingFlowParams.newBuilder()
-                            .setSkuDetails(skuDetails)
-                            .build();
-                    billingHelper.launchBillingFlow(getActivity(), billingFlowParams);
+                    billingHelper.launchBillingFlow(getActivity(), productDetails);
                 });
 
                 viewItem = viewAvailableItem;
@@ -313,28 +311,28 @@ public class FragmentStore extends androidx.fragment.app.Fragment {
         String methodName = CLASS_NAME + ".showThanksToCustomer";
         UtilityFunctions.logDebug(methodName, "Entered");
 
-        String sku = purchase.getSku();
-        UtilityFunctions.logDebug(methodName, "...for sku: " + sku);
+        String productId = purchase.getProducts().getFirst();
+        UtilityFunctions.logDebug(methodName, "...for productId " + productId);
         Context context = getContext();
         if (context == null) {
             UtilityFunctions.logError(methodName, "context is null", null);
             return;
         }
 
-        if (sku.equals(BillingConstants.PRODUCT_SKU_REMOVE_ADS)) {
+        if (productId.equals(BillingConstants.PRODUCT_ID_REMOVE_ADS)) {
 
             // The user bought the remove ads item
             Toast toastThanks = Toast.makeText(context, context.getString(R.string.product_remove_ads_thanks), Toast.LENGTH_SHORT);
             toastThanks.show();
 
-        } else if (sku.equals(BillingConstants.PRODUCT_SKU_SAY_THANKS)) {
+        } else if (productId.equals(BillingConstants.PRODUCT_ID_SAY_THANKS)) {
 
             // The user bought the say thanks item
             Toast toastThanks = Toast.makeText(context, context.getString(R.string.product_say_thanks_thanks), Toast.LENGTH_SHORT);
             toastThanks.show();
 
         } else {
-            UtilityFunctions.logWtf(methodName, "Unknown sku: " + sku);
+            UtilityFunctions.logWtf(methodName, "Unknown productId: " + productId);
         }
 
     }
