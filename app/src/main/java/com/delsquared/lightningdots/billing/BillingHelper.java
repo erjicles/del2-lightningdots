@@ -126,10 +126,19 @@ public class BillingHelper implements
     public void startConnection() {
         String methodName = CLASS_NAME + ".startConnection";
         UtilityFunctions.logDebug(methodName, "Entered");
+        billingClient.startConnection(this);
 
         synchronized (this) {
-            if (!isStartingConnection
-                && !billingClient.isReady()) {
+            boolean isReady = billingClient.isReady();
+
+            if (isReady) {
+                UtilityFunctions.logDebug(methodName, "billingClient is already ready, proceeding to sync data.");
+                isStartingConnection = false;
+                refreshData();
+                return;
+            }
+
+            if (!isStartingConnection) {
                 isStartingConnection = true;
                 this.numberOfConnectionAttempts++;
                 UtilityFunctions.logDebug(methodName, "Starting billingClient connection (attempt " + numberOfConnectionAttempts + ")...");
@@ -152,8 +161,7 @@ public class BillingHelper implements
             case BillingClient.BillingResponseCode.OK:
                 UtilityFunctions.logDebug(methodName, "...billing response: OK");
                 // Query SKU details and purchases
-                queryProductDetails();
-                queryPurchases();
+                refreshData();
                 break;
             case BillingClient.BillingResponseCode.BILLING_UNAVAILABLE:
                 UtilityFunctions.logInfo(methodName, "...billing response: Billing unavailable");
@@ -189,6 +197,14 @@ public class BillingHelper implements
         scheduler.schedule(task, delayMs, TimeUnit.MILLISECONDS);
         scheduler.shutdown();
         UtilityFunctions.logInfo(methodName, "Attempting to reconnect in " + delayMs + "ms");
+    }
+
+    private void refreshData() {
+        String methodName = CLASS_NAME + ".refreshData";
+        UtilityFunctions.logDebug(methodName, "Entered");
+
+        queryProductDetails();
+        queryPurchases();
     }
 
     private void queryProductDetails() {
@@ -247,6 +263,9 @@ public class BillingHelper implements
                 UtilityFunctions.logInfo(methodName, "...skuDetailsList count: " + newProductDetailsByProductId.size());
                 break;
             case BillingClient.BillingResponseCode.SERVICE_DISCONNECTED:
+                UtilityFunctions.logWarning(methodName, "Received billing service disconnected response, attempting to reconnect.");
+                onBillingServiceDisconnected();
+                break;
             case BillingClient.BillingResponseCode.SERVICE_UNAVAILABLE:
             case BillingClient.BillingResponseCode.BILLING_UNAVAILABLE:
             case BillingClient.BillingResponseCode.ITEM_UNAVAILABLE:

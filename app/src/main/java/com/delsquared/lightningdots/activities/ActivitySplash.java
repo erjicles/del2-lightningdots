@@ -11,6 +11,7 @@ import com.android.volley.RequestQueue;
 import com.android.volley.toolbox.JsonObjectRequest;
 import com.android.volley.toolbox.Volley;
 import com.delsquared.lightningdots.R;
+import com.delsquared.lightningdots.ads.AdHelper;
 import com.delsquared.lightningdots.globals.GlobalSettings;
 import com.delsquared.lightningdots.utilities.EEAConsentManager;
 import com.delsquared.lightningdots.utilities.IEEAConsentListener;
@@ -152,6 +153,10 @@ public class ActivitySplash extends Activity implements IEEAConsentListener {
     public void onHandleConsentFinished() {
         String methodName = CLASS_NAME + ".onHandleConsentFinished";
         UtilityFunctions.logDebug(methodName, "Entered");
+
+        // Initialize ads now that consent is handled
+        AdHelper.initializeAds(getApplicationContext());
+
         continueToApp();
     }
 

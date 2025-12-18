@@ -7,6 +7,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
+import androidx.annotation.NonNull;
+
 import com.delsquared.lightningdots.R;
 import com.delsquared.lightningdots.ads.AdHelper;
 import com.delsquared.lightningdots.globals.GlobalSettings;
@@ -194,8 +196,9 @@ public class FragmentAdsBottomBanner extends androidx.fragment.app.Fragment {
             }
 
             @Override
-            public void onAdFailedToLoad(LoadAdError loadAdError) {
+            public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
                 UtilityFunctions.logInfo(methodName, "Entered onAdFailedToLoad");
+                UtilityFunctions.logInfo(methodName, "Error response: " + loadAdError.toString());
                 super.onAdFailedToLoad(loadAdError);
 
                 View fragmentView = getView();

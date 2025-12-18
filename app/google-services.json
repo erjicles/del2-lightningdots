@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "828056255862",
+    "project_id": "lightning-dots---app",
+    "storage_bucket": "lightning-dots---app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:828056255862:android:2cf9c2de00b44c781c4e57",
+        "android_client_info": {
+          "package_name": "com.delsquaredllc.lightningdots"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCyNnLU6D6auWbzwwfKDcOaz13VYndajD0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

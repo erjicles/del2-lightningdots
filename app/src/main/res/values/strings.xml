@@ -10,9 +10,9 @@
     <string name="action_settings">Settings</string>
     <string name="title_activity_test_fs">Test_LightningDots</string>
 
-    <string name="ads_ad_unit_game_interstitials">ca-app-pub-3137388249745402/5514643977</string>
-    <string name="ads_ad_unit_bottom_banner">ca-app-pub-3137388249745402/2671608772</string>
-    <string name="admob_publisher_id">pub-3137388249745402</string>
+    <string name="ads_ad_unit_game_interstitials">ca-app-pub-6926916765354344/2182911756</string>
+    <string name="ads_ad_unit_bottom_banner">ca-app-pub-6926916765354344/2414652524</string>
+    <string name="admob_publisher_id">pub-6926916765354344</string>
 
     <!-- Google analytics -->
     <string name="event_category_buttonclick">BUTTON_CLICK</string>

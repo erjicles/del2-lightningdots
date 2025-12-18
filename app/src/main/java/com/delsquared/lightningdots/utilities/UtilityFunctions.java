@@ -5,12 +5,12 @@ import android.content.Context;
 import android.content.res.XmlResourceParser;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
+import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
 
 import com.delsquared.lightningdots.globals.GlobalConstants;
-import com.google.android.gms.analytics.HitBuilders;
-import com.google.android.gms.analytics.Tracker;
+import com.google.firebase.analytics.FirebaseAnalytics;
 
 import java.util.ArrayList;
 import java.util.Random;
@@ -53,19 +53,21 @@ public abstract class UtilityFunctions {
 
         try {
 
-            // Get tracker.
-            Tracker t = ((LightningDotsApplication) activity.getApplication()).getTracker(
-                    LightningDotsApplication.TrackerName.APP_TRACKER);
+            FirebaseAnalytics firebaseAnalytics = FirebaseAnalytics.getInstance(activity);
 
-            // Build the event
-            HitBuilders.EventBuilder theEvent = new HitBuilders.EventBuilder()
-                    .setCategory(category)
-                    .setAction(action)
-                    .setLabel(label)
-                    .setValue(value);
+            Bundle bundle = new Bundle();
+            bundle.putString(FirebaseAnalytics.Param.ITEM_CATEGORY, category);
+            bundle.putString(FirebaseAnalytics.Param.ITEM_ID, action);
+            bundle.putString("label", label);
+            bundle.putLong(FirebaseAnalytics.Param.VALUE, value);
 
-            // Build and send an Event.
-            t.send(theEvent.build());
+            // Use the category as the event name if possible, otherwise use a generic one
+            String eventName = category != null ? category.replaceAll("[^a-zA-Z0-9_]", "_") : "event";
+            if (eventName.isEmpty() || !Character.isLetter(eventName.charAt(0))) {
+                eventName = "event_" + eventName;
+            }
+
+            firebaseAnalytics.logEvent(eventName, bundle);
 
         } catch (Exception e) {
             UtilityFunctions.logError(methodName, "Exception encountered", e);
@@ -79,22 +81,12 @@ public abstract class UtilityFunctions {
 
         try {
 
-            // Get the app tracker.
-            Tracker appTracker = ((LightningDotsApplication) activity.getApplication()).getTracker(
-                    LightningDotsApplication.TrackerName.APP_TRACKER);
+            FirebaseAnalytics firebaseAnalytics = FirebaseAnalytics.getInstance(activity);
 
-            // Get the global tracker
-            Tracker globalTracker = ((LightningDotsApplication) activity.getApplication()).getTracker(
-                    LightningDotsApplication.TrackerName.GLOBAL_TRACKER);
-
-            // Set screen name.
-            // Where path is a String representing the screen name.
-            appTracker.setScreenName(screenName);
-            globalTracker.setScreenName(screenName);
-
-            // Send a screen view.
-            appTracker.send(new HitBuilders.ScreenViewBuilder().build());
-            globalTracker.send(new HitBuilders.ScreenViewBuilder().build());
+            Bundle bundle = new Bundle();
+            bundle.putString(FirebaseAnalytics.Param.SCREEN_NAME, screenName);
+            bundle.putString(FirebaseAnalytics.Param.SCREEN_CLASS, activity.getClass().getSimpleName());
+            firebaseAnalytics.logEvent(FirebaseAnalytics.Event.SCREEN_VIEW, bundle);
 
         } catch (Exception e) {
             UtilityFunctions.logError(methodName, "Exception encountered", e);

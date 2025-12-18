@@ -46,8 +46,12 @@ public abstract class AdHelper {
                 .setTestDeviceIds(testDeviceIds)
                 .build();
         MobileAds.setRequestConfiguration(requestConfiguration);
+    }
 
-        // TODO: Handle consent flow before initializing
+    public static void initializeAds(@NonNull Context context) {
+        String methodName = CLASS_NAME + ".initializeAds";
+        UtilityFunctions.logDebug(methodName, "Entered");
+
         MobileAds.initialize(context, initializationStatus -> {
             GlobalState.getInstance().setIsMobileAdsInitialized(true, initializationStatus);
 

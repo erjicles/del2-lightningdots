@@ -5,8 +5,9 @@
 # files for the dex VM
 *.dex
 
-# Java class files
+# Java files
 *.class
+*.hprof
 
 # generated files
 bin/
