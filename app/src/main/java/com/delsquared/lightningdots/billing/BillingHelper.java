@@ -420,7 +420,6 @@ public class BillingHelper implements
 
         String purchaseToken = purchase.getPurchaseToken();
         UtilityFunctions.logInfo(methodName, "Calling billingClient.consumeAsync() for productId: " + productId);
-        UtilityFunctions.logDebug(methodName, "...and purchase token: " + purchaseToken);
         ConsumeParams consumeParams =
                 ConsumeParams.newBuilder()
                         .setPurchaseToken(purchaseToken)
@@ -554,7 +553,6 @@ public class BillingHelper implements
         String productId = purchase.getProducts().getFirst();
         String purchaseToken = purchase.getPurchaseToken();
         UtilityFunctions.logInfo(methodName, "Calling billingClient.acknowledgePurchase() for productId: " + productId);
-        UtilityFunctions.logDebug(methodName, "...and purchaseToken: " + purchaseToken);
         AcknowledgePurchaseParams params = AcknowledgePurchaseParams.newBuilder()
                 .setPurchaseToken(purchaseToken)
                 .build();
